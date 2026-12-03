@@ -55,10 +55,11 @@
     "@dynamic-field-kit/react": "workspace:*",
     "@dynamic-field-kit/vue": "workspace:*"
   },
-  "//overrides": "nanoid <3.3.18 is GHSA-2v37-7h3g-55p8. It reaches us only through vue -> @vue/compiler-sfc -> postcss (build-time), but pin it forward so the toolchain we actually run is patched, not merely excluded from the audit. sockjs (webpack-dev-server, Angular dev server only) asks for uuid ^8.3.2; uuid <11.1.1 is GHSA-w5hq-g745-h8pq. sockjs only calls uuid.v4(), which uuid 11 still exports for require().",
+  "//overrides": "nanoid <3.3.18 is GHSA-2v37-7h3g-55p8. It reaches us only through vue -> @vue/compiler-sfc -> postcss (build-time), but pin it forward so the toolchain we actually run is patched, not merely excluded from the audit. sockjs (webpack-dev-server, Angular dev server only) asks for uuid ^8.3.2; uuid <11.1.1 is GHSA-w5hq-g745-h8pq. sockjs only calls uuid.v4(), which uuid 11 still exports for require(). @angular-devkit/build-angular pins terser 5.51.2 exactly; terser <5.51.3 has a security advisory, so move it to the patched 5.51.x.",
   "overrides": {
     "glob": "^14.0.6",
     "nanoid": "^3.3.18",
+    "terser": "^5.51.3",
     "sockjs": {
       "uuid": "^11.1.1"
     }
