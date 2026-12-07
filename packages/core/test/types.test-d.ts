@@ -1,10 +1,13 @@
+import { type } from 'arktype';
 import { assertType, expectTypeOf, test } from 'vitest';
+import { z } from 'zod';
 import type {
   FieldCondition,
   FieldDescription,
   FieldRendererProps,
   FieldTypeMap,
   Properties,
+  StandardSchemaLike,
 } from '../src';
 
 // Apps augment FieldTypeMap to register field types; the augmentation must
@@ -184,4 +187,11 @@ test('FieldDescription accepts appearWhen and requiredWhen', () => {
     appearWhen: { field: 'country', in: ['US', 'CA'] },
     requiredWhen: { field: 'country', equals: 'US' },
   });
+});
+
+test('real Zod 4 and ArkType schemas are a StandardSchemaLike', () => {
+  assertType<StandardSchemaLike>(z.object({ name: z.string() }));
+  assertType<StandardSchemaLike>(type({ name: 'string' }));
+  // @ts-expect-error a plain object has no `~standard`
+  assertType<StandardSchemaLike>({ type: 'object' });
 });
