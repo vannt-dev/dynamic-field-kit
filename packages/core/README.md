@@ -23,7 +23,7 @@ documented below.
 - `collectFieldPaths` to expand a schema into the leaf paths that exist in the data (`contacts[0].email`), and `indexGroupPathMap` to index an error or touched map by group item
 - `isFieldGroup`, `createGroupItem`, `canAddGroupItem`, `canRemoveGroupItem` to work with repeatable field groups (`FieldDescription.fields`), plus `moveGroupItem`, `swapGroupItems`, `insertGroupItem` and `focusFirstInvalidField` for driving a group's array yourself
 - `zodValidator`, `yupValidator`, `valibotValidator` / `standardSchemaValidator` to validate with an existing schema library
-- `fieldsFromJsonSchema` to build the field list itself from a JSON Schema, and `fieldsFromOpenApi` to build it from an operation's request body in an OpenAPI 3.0 / 3.1 document
+- `fieldsFromJsonSchema` to build the field list itself from a JSON Schema, `fieldsFromOpenApi` to build it from an operation's request body in an OpenAPI 3.0 / 3.1 document, and `fieldsFromStandardSchema` to build it from a Zod, ArkType or Valibot schema
 - A multi-step wizard state machine: `createWizardState`, `validateStep`, `canGoNext` / `canGoPrev`, `goNext` / `goPrev` / `goToStep`, `markStepCompleted` / `isStepCompleted`
 
 ## Install
@@ -749,6 +749,34 @@ The result is the same `{ fields, defaults, warnings }`, and `overrides` works a
 - `format: uri` stays a `text` field, as the kit has no `url` type; if your app [defines one](#define-field-types-in-your-app), set `{ homepage: { type: 'url' } }` in `overrides`.
 
 It throws, naming what it looked for, when the operation, path, method or schema is not in the document, when the operation has no request body or no JSON one, when the body is not an object with `properties` (an array of pets, say), and when the body schema is a `$ref` into another file. External references are not supported: bundle the document into one file first (`redocly bundle`, `swagger-cli bundle`). A `$ref` into another file deeper inside the schema leaves that property out, with a warning.
+
+### Fields from a Zod, ArkType or Valibot schema
+
+`fieldsFromStandardSchema` takes a validator that implements [Standard JSON Schema](https://standardschema.dev/json-schema) (`~standard.jsonSchema`): Zod 4.2+, ArkType 2.2+, or Valibot through `toStandardJsonSchema` from `@valibot/to-json-schema`. The library converts its schema to JSON Schema (draft 2020-12), and `fieldsFromJsonSchema` reads that, so the result is the same `{ fields, defaults, warnings }` and `overrides` works as above. The kit does not depend on any of these libraries.
+
+```ts
+import { fieldsFromStandardSchema } from '@dynamic-field-kit/core';
+import { z } from 'zod';
+
+const signup = z.object({
+  name: z.string().min(2),
+  email: z.email(),
+  plan: z.enum(['free', 'pro']).default('free'),
+});
+
+const { fields, defaults, warnings } = fieldsFromStandardSchema(signup);
+
+// ArkType works the same way:
+// fieldsFromStandardSchema(type({ name: 'string >= 2', 'email?': 'string.email' }))
+// Valibot needs the wrapper:
+// fieldsFromStandardSchema(toStandardJsonSchema(v.object({ ... })))
+```
+
+- The form is built from the input side of the schema, what the user enters, so a field with a default (`plan` above) is not required. `io: 'output'` reads the parsed side instead.
+- `libraryOptions` goes to the library's converter as is: `{ unrepresentable: 'any' }` makes Zod emit an empty schema for a type JSON Schema cannot express (a `Date`), which then shows up in `warnings` instead of throwing.
+- Only what the JSON Schema carries reaches the form. A custom check (Zod `.refine`, ArkType `.narrow`) or a transform does not, so validate with the library as well, for example `zodValidator(signup)` or `standardSchemaValidator(signup)` from [Schema adapters](#schema-adapters-zod-yup-valibot--standard-schema).
+
+It throws when the value has no `~standard` property, when its library only validates and has no `~standard.jsonSchema` (the message names the library), when the library cannot convert the schema (its own error is in the message and in `cause`), and when the schema is not an object with properties.
 
 ### A JSON Schema from fields
 

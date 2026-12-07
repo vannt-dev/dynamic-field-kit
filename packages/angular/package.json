@@ -1,6 +1,6 @@
 {
   "name": "@dynamic-field-kit/angular",
-  "version": "1.16.0",
+  "version": "1.17.0",
   "description": "Angular renderer for dynamic-field-kit",
   "license": "MIT",
   "private": false,
@@ -54,8 +54,8 @@
     "lint": "eslint ."
   },
   "devDependencies": {
-    "@analogjs/vite-plugin-angular": "^2.9.7",
-    "@analogjs/vitest-angular": "^2.9.7",
+    "@analogjs/vite-plugin-angular": "^3.0.0",
+    "@analogjs/vitest-angular": "^3.0.0",
     "@angular-devkit/build-angular": "^22.3.0",
     "@angular/cdk": "^22.3.0",
     "@angular/common": "^22.3.0",
@@ -64,14 +64,14 @@
     "@angular/core": "^22.3.0",
     "@angular/forms": "^22.3.0",
     "@angular/platform-browser": "^22.3.0",
-    "@dynamic-field-kit/core": "^1.16.0",
+    "@dynamic-field-kit/core": "^1.17.0",
     "@vitest/coverage-istanbul": "^5.0.5",
     "jsdom": "^31.0.1",
     "ng-packagr": "^22.3.0",
     "rimraf": "^6.1.4",
     "rxjs": "^7.8.0",
     "typescript": "~6.0.3",
-    "vitest": "^5.1.1",
+    "vitest": "^5.1.2",
     "zone.js": "~0.16.0"
   },
   "repository": {

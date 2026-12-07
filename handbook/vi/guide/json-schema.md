@@ -81,6 +81,34 @@ Kết quả vẫn là `{ fields, defaults, warnings }`, và `overrides` dùng nh
 
 Hàm ném lỗi, nêu rõ thứ nó tìm, khi operation, path, method hoặc schema không có trong tài liệu, khi operation không có request body hoặc không có body JSON, khi body không phải object có `properties` (ví dụ một mảng pet), và khi schema của body là `$ref` sang file khác. `$ref` ra ngoài tài liệu không được hỗ trợ: hãy gộp tài liệu thành một file trước (`redocly bundle`, `swagger-cli bundle`). Một `$ref` sang file khác nằm sâu hơn trong schema làm thuộc tính đó bị bỏ ra, kèm cảnh báo.
 
+## Field từ schema Zod, ArkType hoặc Valibot
+
+`fieldsFromStandardSchema` nhận một validator có cài [Standard JSON Schema](https://standardschema.dev/json-schema) (`~standard.jsonSchema`): Zod 4.2+, ArkType 2.2+, hoặc Valibot qua `toStandardJsonSchema` của `@valibot/to-json-schema`. Thư viện tự chuyển schema của nó sang JSON Schema (draft 2020-12), rồi `fieldsFromJsonSchema` đọc kết quả, nên bạn vẫn nhận `{ fields, defaults, warnings }` và `overrides` dùng như trên. Kit không phụ thuộc vào thư viện nào trong số này.
+
+```ts
+import { fieldsFromStandardSchema } from '@dynamic-field-kit/core';
+import { z } from 'zod';
+
+const signup = z.object({
+  name: z.string().min(2),
+  email: z.email(),
+  plan: z.enum(['free', 'pro']).default('free'),
+});
+
+const { fields, defaults, warnings } = fieldsFromStandardSchema(signup);
+
+// ArkType dùng y như vậy:
+// fieldsFromStandardSchema(type({ name: 'string >= 2', 'email?': 'string.email' }))
+// Valibot cần bọc qua:
+// fieldsFromStandardSchema(toStandardJsonSchema(v.object({ ... })))
+```
+
+- Form được dựng từ phía input của schema, tức thứ người dùng nhập, nên field có giá trị mặc định (`plan` ở trên) không bắt buộc. `io: 'output'` đọc phía output (sau khi parse) thay vào đó.
+- `libraryOptions` được chuyển nguyên cho bộ chuyển đổi của thư viện: `{ unrepresentable: 'any' }` khiến Zod sinh schema rỗng cho kiểu mà JSON Schema không diễn đạt được (một `Date`), kiểu đó sẽ hiện trong `warnings` thay vì ném lỗi.
+- Chỉ những gì JSON Schema mang theo mới tới được form. Kiểm tra tuỳ biến (`.refine` của Zod, `.narrow` của ArkType) hay transform thì không, nên hãy validate bằng chính thư viện đó nữa, ví dụ `zodValidator(signup)` hoặc `standardSchemaValidator(signup)`.
+
+Hàm ném lỗi khi giá trị không có thuộc tính `~standard`, khi thư viện của nó chỉ validate mà không có `~standard.jsonSchema` (thông báo nêu tên thư viện), khi thư viện không chuyển được schema (lỗi gốc của thư viện nằm trong thông báo và trong `cause`), và khi schema không phải object có `properties`.
+
 ## JSON Schema từ field
 
 `fieldsToJsonSchema` đi theo chiều ngược lại: nó mô tả dữ liệu mà một danh sách field thu thập, để làm hợp đồng API, validator phía server hoặc tài liệu.
