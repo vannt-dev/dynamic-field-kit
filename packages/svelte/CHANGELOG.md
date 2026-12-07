@@ -1,5 +1,11 @@
 # @dynamic-field-kit/svelte
 
+## 1.17.0
+
+### Minor Changes
+
+- core: fieldsFromStandardSchema builds fields from a Zod 4.2+, ArkType 2.2+ or Valibot (toStandardJsonSchema) schema.
+
 ## 1.16.0
 
 ### Minor Changes
