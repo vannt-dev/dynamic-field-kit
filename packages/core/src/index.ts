@@ -44,3 +44,4 @@ export {
 } from './jsonSchema';
 export * from './jsonSchemaExport';
 export * from './openApi';
+export * from './standardSchema';

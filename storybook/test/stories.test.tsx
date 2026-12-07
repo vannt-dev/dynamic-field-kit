@@ -1,5 +1,5 @@
 import { composeStories } from '@storybook/react-vite';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import * as fieldTypes from '../src/stories/FieldTypes.stories';
 import * as forms from '../src/stories/Forms.stories';
@@ -52,9 +52,12 @@ describe('form stories', () => {
     const summary = await screen.findByRole('group', {
       name: 'There is a problem',
     });
-    // Focus went to the first invalid field of the list.
-    expect(document.activeElement).toBe(
-      container.querySelector('#demo-country'),
+    // Focus goes to the first invalid field of the list. It moves in an
+    // effect, after the summary is already in the page, so it is waited for.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        container.querySelector('#demo-country'),
+      ),
     );
     const links = Array.from(summary.querySelectorAll('a'));
     expect(links.length).toBeGreaterThan(1);

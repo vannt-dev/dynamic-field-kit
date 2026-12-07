@@ -1,0 +1,18 @@
+# Text files are stored and checked out with LF on every system, so a file a
+# tool rewrites (a lockfile, say) does not show as changed on Windows.
+* text=auto eol=lf
+*.ps1 text eol=lf
+*.psm1 text eol=lf
+*.bat -text
+*.cmd -text
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.pdf binary
+*.zip binary
+*.gz binary
+*.woff binary
+*.woff2 binary
