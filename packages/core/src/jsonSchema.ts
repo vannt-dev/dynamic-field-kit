@@ -690,7 +690,7 @@ class Generator {
       field.validate = validators.compose(...checks);
     }
     // After the checks are built, so no hint adds or drops a validator.
-    this.applyHints(field, schema, hints, type, Boolean(options));
+    this.applyHints(field, schema, hints, type);
     return field;
   }
 
@@ -705,12 +705,11 @@ class Generator {
     schema: SchemaObject,
     hints: SchemaObject,
     type: string | undefined,
-    hasOptions: boolean,
   ): void {
     const kind: ValueKind | undefined =
       field.fields || field.section
         ? undefined
-        : hasOptions
+        : field.options
           ? field.multiple
             ? 'choices'
             : 'choice'

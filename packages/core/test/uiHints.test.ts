@@ -131,6 +131,42 @@ describe('UI hints from a JSON Schema (`x-ui` and standard keywords)', () => {
     ).toBe('select');
   });
 
+  it('widget: wins over format', () => {
+    const date = one({
+      type: 'string',
+      format: 'date',
+      'x-ui': { widget: 'text' },
+    });
+    expect(date.type).toBe('text');
+  });
+
+  it('applies hints to an array of enums (a multi-select)', () => {
+    const tags = (hints: Record<string, unknown>) =>
+      one({
+        type: 'array',
+        items: { enum: ['a', 'b'] },
+        'x-ui': hints,
+      });
+    expect(tags({ widget: 'chips' })).toMatchObject({
+      type: 'chips',
+      multiple: true,
+    });
+    expect(tags({ placeholder: 'Pick some' }).placeholder).toBe('Pick some');
+    expect(tags({ enumNames: ['Alpha', 'Beta'] }).options).toEqual([
+      { label: 'Alpha', value: 'a' },
+      { label: 'Beta', value: 'b' },
+    ]);
+    expect(
+      one({
+        type: 'array',
+        items: { enum: ['a', 'b'], 'x-enumNames': ['Alpha', 'Beta'] },
+      }).options,
+    ).toEqual([
+      { label: 'Alpha', value: 'a' },
+      { label: 'Beta', value: 'b' },
+    ]);
+  });
+
   it('readonly: x-ui.readonly wins over readOnly in both directions', () => {
     expect(
       one({ type: 'string', 'x-ui': { readonly: true } }).readOnlyCondition?.(
