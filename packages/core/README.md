@@ -704,7 +704,7 @@ const { fields, defaults, warnings } = fieldsFromJsonSchema(
 | array of objects                                  | repeatable group, with `minItems` / `maxItems` and a `defaultItem` from the item defaults               |
 | nested object                                     | section, with the defaults of its properties as the section's default                                   |
 
-`title` becomes the label (a readable form of the property name otherwise), `description` the description, `readOnly` a `readOnlyCondition`. `required`, `minLength`, `maxLength`, `pattern`, `minimum`, `maximum` and the `email` format become `validate` hooks built from `validators`, so their messages go through the form's [message catalog](#validation-messages). Local `$ref` (`#/...`), `allOf`, and nullable types (`type: ['string', 'null']`, or `anyOf` with a `null` branch) are followed.
+`title` becomes the label (a readable form of the property name otherwise), `description` the description, `readOnly` a `readOnlyCondition`, the first of `examples` the placeholder, and `x-enumNames` the option labels of an `enum`; `writeOnly` makes a string without a `format` a `password` field. [UI hints](#ui-hints-in-the-schema) under `x-ui` can set these and more. `required`, `minLength`, `maxLength`, `pattern`, `minimum`, `maximum` and the `email` format become `validate` hooks built from `validators`, so their messages go through the form's [message catalog](#validation-messages). Local `$ref` (`#/...`), `allOf`, and nullable types (`type: ['string', 'null']`, or `anyOf` with a `null` branch) are followed.
 
 Conditional keywords become [declarative conditions](#conditions-as-data):
 
@@ -777,6 +777,87 @@ const { fields, defaults, warnings } = fieldsFromStandardSchema(signup);
 - Only what the JSON Schema carries reaches the form. A custom check (Zod `.refine`, ArkType `.narrow`) or a transform does not, so validate with the library as well, for example `zodValidator(signup)` or `standardSchemaValidator(signup)` from [Schema adapters](#schema-adapters-zod-yup-valibot--standard-schema).
 
 It throws when the value has no `~standard` property, when its library only validates and has no `~standard.jsonSchema` (the message names the library), when the library cannot convert the schema (its own error is in the message and in `cause`), and when the schema is not an object with properties.
+
+### UI hints in the schema
+
+A schema can say how its fields look, so the generated list needs no `overrides` for the usual cases. Put the hints under `x-ui` on a property of a JSON Schema, or under `ui` in Zod's `.meta()` (Zod writes metadata into its JSON Schema, so `z.globalRegistry.add(schema, { ui })` works too). Both are read; when both set a key, `x-ui` wins.
+
+```ts
+import { fieldsFromStandardSchema } from '@dynamic-field-kit/core';
+import { z } from 'zod';
+
+const profile = z.object({
+  name: z.string().meta({ title: 'Name', examples: ['Ada Lovelace'] }),
+  bio: z
+    .string()
+    .optional()
+    .meta({
+      ui: { widget: 'textarea', help: 'Shown on your public page', order: 2 },
+    }),
+  size: z.enum(['s', 'm', 'l']).meta({
+    ui: { widget: 'radio', enumNames: ['Small', 'Medium', 'Large'] },
+  }),
+  volume: z
+    .int()
+    .min(0)
+    .max(10)
+    .meta({ ui: { widget: 'slider' } }),
+  token: z.string().meta({ ui: { hidden: true } }),
+});
+
+const { fields } = fieldsFromStandardSchema(profile);
+```
+
+The same in a JSON Schema:
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "name": { "type": "string", "title": "Name", "examples": ["Ada Lovelace"] },
+    "bio": {
+      "type": "string",
+      "x-ui": {
+        "widget": "textarea",
+        "help": "Shown on your public page",
+        "order": 2
+      }
+    },
+    "size": {
+      "enum": ["s", "m", "l"],
+      "x-enumNames": ["Small", "Medium", "Large"],
+      "x-ui": { "widget": "radio" }
+    },
+    "volume": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10,
+      "x-ui": { "widget": "slider" }
+    },
+    "token": { "type": "string", "x-ui": { "hidden": true } }
+  }
+}
+```
+
+| Hint (`x-ui` / `ui`)       | Standard keyword it wins over        | Field                                                                    |
+| -------------------------- | ------------------------------------ | ------------------------------------------------------------------------ |
+| `label`                    | `title`                              | `label`                                                                  |
+| `help` (or `description`)  | `description`                        | `description`                                                            |
+| `placeholder`              | the first of `examples`              | `placeholder` (a string or a number example; not on sections and groups) |
+| `widget`                   | `format`, `writeOnly`                | `type` (see below)                                                       |
+| `readonly` (or `readOnly`) | `readOnly`                           | `readOnlyCondition`; `readonly: false` unlocks a `readOnly` property     |
+| `enumNames`                | `x-enumNames`, then the value itself | option labels, matched to `enum` by position                             |
+| `order`                    |                                      | position among its siblings (see below)                                  |
+| `hidden: true`             |                                      | `appearCondition: () => false`                                           |
+| `className`                |                                      | `className`                                                              |
+
+- `widget` picks a built-in renderer that shows the same kind of value: `text`, `textarea`, `password`, `email`, `date`, `time`, `datetime-local` for a string; `number` or `range` (alias `slider`, only when the schema has both `minimum` and `maximum`) for a number; `checkbox` or `switch` for a boolean; `select` or `radio` for an `enum` (`select` only, for an array of enums). A built-in widget for another kind of value is ignored. Any other name (`color`, `rich-text`) becomes the field's `type` as it is, so register a renderer for it, as for any [type your app defines](#define-field-types-in-your-app). Sections and groups take no widget.
+- `order` is a number. Each level (the top, each section, each group item) is sorted by it, lowest first; a field without one counts as 0, and fields with the same order keep the schema's order. So `order: -1` moves one field to the top and `order: 1` to the bottom.
+- `writeOnly: true` on a string without a `format` makes a `password` field, and `oneOf` members made of `const` and `title` keep giving option labels as before.
+- Hints never change validation: the `validate` hook, `required`, `min`, `max` and `step` are the same with or without them. A widget of `text` on an `email` property still checks the address. A `hidden` field is a hidden field like any other, though: the form does not validate it, so validate with the schema library too if the value matters.
+- A hint key the kit does not know, or a value of the wrong type (`order: 'first'`), is ignored without a warning. `overrides` win over every hint.
+
+Not supported, as a field has no option for them: grouping fields into a visual section without nesting their data (a nested object already becomes a section), and a per-field column width (the [layout](#shared-types) sets columns for the whole form; `className` is the hook for a grid class of your own).
 
 ### A JSON Schema from fields
 
