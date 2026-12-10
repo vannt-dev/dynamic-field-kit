@@ -1,5 +1,11 @@
 # @dynamic-field-kit/react
 
+## 1.18.0
+
+### Minor Changes
+
+- core: schema UI hints (x-ui on a JSON Schema property, ui in Zod .meta()) set the label, help, placeholder, widget, order, hidden, readonly and option labels of a field; the adapters are unchanged.
+
 ## 1.17.0
 
 ### Minor Changes

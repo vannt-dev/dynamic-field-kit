@@ -45,6 +45,49 @@ const STRING_FORMAT_TYPES: Record<string, FieldDescription['type']> = {
   password: 'password',
 };
 
+/** The renderers core ships a type for; any other widget name is the app's own. */
+const BUILT_IN_TYPES = new Set<string>([
+  'text',
+  'number',
+  'select',
+  'checkbox',
+  'textarea',
+  'password',
+  'email',
+  'radio',
+  'range',
+  'file',
+  'date',
+  'time',
+  'datetime-local',
+  'switch',
+]);
+
+const WIDGET_ALIASES: Record<string, string> = {
+  slider: 'range',
+  datetime: 'datetime-local',
+};
+
+/** The kind of value a leaf field holds, which decides the widgets it can take. */
+type ValueKind = 'string' | 'number' | 'boolean' | 'choice' | 'choices';
+
+/** Built-in widgets that render each kind of value. */
+const WIDGETS_BY_KIND: Record<ValueKind, readonly string[]> = {
+  string: [
+    'text',
+    'textarea',
+    'password',
+    'email',
+    'date',
+    'time',
+    'datetime-local',
+  ],
+  number: ['number', 'range'],
+  boolean: ['checkbox', 'switch'],
+  choice: ['select', 'radio'],
+  choices: ['select'],
+};
+
 // A chain of $ref this long is a cycle in every schema worth supporting.
 const MAX_REF_DEPTH = 32;
 
@@ -60,6 +103,38 @@ function asNumber(value: unknown): number | undefined {
 
 function asString(value: unknown): string | undefined {
   return typeof value === 'string' && value !== '' ? value : undefined;
+}
+
+/**
+ * The UI hints of a property: `x-ui`, over `ui` (where Zod puts
+ * `.meta({ ui })`). Anything that is not an object holds no hints.
+ */
+function hintsOf(schema: SchemaObject): SchemaObject {
+  return {
+    ...(isObject(schema.ui) ? schema.ui : {}),
+    ...(isObject(schema['x-ui']) ? schema['x-ui'] : {}),
+  };
+}
+
+/** Option labels, by the index of the value in `enum`: `ui.enumNames`, then `x-enumNames`. */
+function enumNamesOf(schema: SchemaObject): unknown[] | undefined {
+  const hinted = hintsOf(schema).enumNames;
+  if (Array.isArray(hinted)) {
+    return hinted;
+  }
+  return Array.isArray(schema['x-enumNames'])
+    ? schema['x-enumNames']
+    : undefined;
+}
+
+/** The first of `examples`, when it can be shown as text. */
+function exampleOf(schema: SchemaObject): string | undefined {
+  const first = Array.isArray(schema.examples) ? schema.examples[0] : undefined;
+  return typeof first === 'string'
+    ? asString(first)
+    : asNumber(first) !== undefined
+      ? String(first)
+      : undefined;
 }
 
 function without(schema: SchemaObject, ...keywords: string[]): SchemaObject {
@@ -314,11 +389,18 @@ class Generator {
    * Choices from `enum`, or from a `oneOf`/`anyOf` whose members are all
    * `const` (the JSON Schema idiom for an enum with labels).
    */
-  optionsOf(schema: SchemaObject): Properties[] | undefined {
+  optionsOf(
+    schema: SchemaObject,
+    names: unknown[] | undefined = enumNamesOf(schema),
+  ): Properties[] | undefined {
     if (Array.isArray(schema.enum)) {
+      // Labels are matched by index before nulls are dropped, so they line up.
       return schema.enum
-        .filter((value) => value !== null)
-        .map((value) => ({ label: String(value), value }));
+        .map((value, index) => ({
+          label: asString(names?.[index]) ?? String(value),
+          value,
+        }))
+        .filter((option) => option.value !== null);
     }
     const members = Array.isArray(schema.oneOf)
       ? schema.oneOf
@@ -371,6 +453,8 @@ class Generator {
     basePath: string,
   ): { fields: FieldDescription[]; defaults: Properties } {
     const fields: FieldDescription[] = [];
+    // `ui.order` of each field in `fields`, by index; 0 when it has none.
+    const orders: number[] = [];
     const defaults: Properties = {};
     const properties = isObject(schema.properties) ? schema.properties : {};
     const required = new Set(
@@ -409,6 +493,7 @@ class Generator {
       }
       const override = this.overrides[path];
       fields.push(override ? { ...field, ...override } : field);
+      orders.push(asNumber(hintsOf(property).order) ?? 0);
     };
 
     const placed = new Set<string>();
@@ -427,6 +512,14 @@ class Generator {
       if (!placed.has(name) && !(name in properties)) {
         add(name, appear.schema, appear.required);
       }
+    }
+    if (orders.some((order) => order !== 0)) {
+      // A stable sort: fields with the same order keep the schema's order.
+      const sorted = fields
+        .map((item, index) => ({ item, index }))
+        .sort((a, b) => orders[a.index] - orders[b.index] || a.index - b.index)
+        .map(({ item }) => item);
+      return { fields: sorted, defaults };
     }
     return { fields, defaults };
   }
@@ -538,20 +631,31 @@ class Generator {
   ): FieldDescription | undefined {
     const type = this.typeOf(schema);
     const options = this.optionsOf(schema);
+    const hints = hintsOf(schema);
     const checks: ValidatorFn[] = required ? [validators.required()] : [];
+    // Each hint wins over the standard keyword for the same thing.
     const field: FieldDescription = {
       name,
       type: 'text',
-      label: asString(schema.title) ?? humanize(name),
+      label: asString(hints.label) ?? asString(schema.title) ?? humanize(name),
     };
     if (required) {
       field.required = true;
     }
-    const description = asString(schema.description);
+    const description =
+      asString(hints.help) ??
+      asString(hints.description) ??
+      asString(schema.description);
     if (description) {
       field.description = description;
     }
-    if (schema.readOnly === true) {
+    const readOnly =
+      typeof hints.readonly === 'boolean'
+        ? hints.readonly
+        : typeof hints.readOnly === 'boolean'
+          ? hints.readOnly
+          : schema.readOnly === true;
+    if (readOnly) {
       field.readOnlyCondition = () => true;
     }
 
@@ -585,7 +689,69 @@ class Generator {
     if (checks.length > 0) {
       field.validate = validators.compose(...checks);
     }
+    // After the checks are built, so no hint adds or drops a validator.
+    this.applyHints(field, schema, hints, type);
     return field;
+  }
+
+  /**
+   * The hints that only change how a field looks: widget, placeholder,
+   * hidden, className. A widget is applied only when it can render the
+   * field's kind of value; an app-defined widget name is passed through as
+   * `type`. A section or a group takes no widget or placeholder.
+   */
+  applyHints(
+    field: FieldDescription,
+    schema: SchemaObject,
+    hints: SchemaObject,
+    type: string | undefined,
+  ): void {
+    const kind: ValueKind | undefined =
+      field.fields || field.section
+        ? undefined
+        : field.options
+          ? field.multiple
+            ? 'choices'
+            : 'choice'
+          : type === 'string'
+            ? 'string'
+            : type === 'number' || type === 'integer'
+              ? 'number'
+              : type === 'boolean'
+                ? 'boolean'
+                : undefined;
+
+    if (kind) {
+      const placeholder =
+        asString(hints.placeholder) ??
+        (kind === 'string' || kind === 'number'
+          ? exampleOf(schema)
+          : undefined);
+      if (placeholder) {
+        field.placeholder = placeholder;
+      }
+      const named = asString(hints.widget);
+      const widget = named && (WIDGET_ALIASES[named] ?? named);
+      if (widget) {
+        const fits = BUILT_IN_TYPES.has(widget)
+          ? WIDGETS_BY_KIND[kind].includes(widget) &&
+            // A slider cannot show a value without both ends.
+            (widget !== 'range' ||
+              (field.min !== undefined && field.max !== undefined))
+          : true;
+        if (fits) {
+          // An app-defined name is a type the app registers itself.
+          field.type = widget as FieldDescription['type'];
+        }
+      }
+    }
+    if (hints.hidden === true) {
+      field.appearCondition = () => false;
+    }
+    const className = asString(hints.className);
+    if (className) {
+      field.className = className;
+    }
   }
 
   stringField(
@@ -595,7 +761,10 @@ class Generator {
     checks: ValidatorFn[],
   ): void {
     const format = asString(schema.format);
-    field.type = (format && STRING_FORMAT_TYPES[format]) || 'text';
+    field.type =
+      (format && STRING_FORMAT_TYPES[format]) ||
+      // A value only ever sent, never shown back: a secret.
+      (!format && schema.writeOnly === true ? 'password' : 'text');
     if (field.type === 'email') {
       checks.push(validators.email());
     }
@@ -713,7 +882,10 @@ class Generator {
     const minItems = asNumber(schema.minItems);
     const maxItems = asNumber(schema.maxItems);
 
-    const options = this.optionsOf(items);
+    const options = this.optionsOf(
+      items,
+      enumNamesOf(schema) ?? enumNamesOf(items),
+    );
     if (options) {
       field.type = 'select';
       field.multiple = true;
@@ -800,7 +972,14 @@ export function fieldsFromSchemaIn(
  * `description`, `default`, `readOnly`, `enum`, constant `oneOf`/`anyOf`,
  * string `format` and length/pattern limits, numeric bounds and `multipleOf`,
  * arrays of objects (repeatable groups) and arrays of enums (multi-select),
- * nested objects (sections), local `$ref` and `allOf`.
+ * nested objects (sections), local `$ref` and `allOf`; `examples` (the
+ * placeholder), `x-enumNames` (option labels) and `writeOnly` (a password).
+ *
+ * UI hints: `x-ui` (or `ui`, where Zod writes `.meta({ ui })`) on a property
+ * sets `label`, `help`, `placeholder`, `widget`, `order`, `hidden`,
+ * `readonly`, `enumNames` and `className`. A hint wins over the standard
+ * keyword, `overrides` win over hints, unknown hints are ignored, and no hint
+ * changes validation.
  *
  * Conditions: `dependentRequired` (and the array form of draft-07
  * `dependencies`) becomes `requiredWhen`. An `if` that tests property values

@@ -109,6 +109,87 @@ const { fields, defaults, warnings } = fieldsFromStandardSchema(signup);
 
 Hàm ném lỗi khi giá trị không có thuộc tính `~standard`, khi thư viện của nó chỉ validate mà không có `~standard.jsonSchema` (thông báo nêu tên thư viện), khi thư viện không chuyển được schema (lỗi gốc của thư viện nằm trong thông báo và trong `cause`), và khi schema không phải object có `properties`.
 
+## Gợi ý giao diện (UI hints) trong schema
+
+Schema có thể tự nói field trông thế nào, nên phần lớn trường hợp không cần `overrides`. Đặt gợi ý dưới `x-ui` trên một property của JSON Schema, hoặc dưới `ui` trong `.meta()` của Zod (Zod ghi metadata vào JSON Schema của nó, nên `z.globalRegistry.add(schema, { ui })` cũng chạy). Cả hai đều được đọc; khi cả hai cùng đặt một key thì `x-ui` thắng.
+
+```ts
+import { fieldsFromStandardSchema } from '@dynamic-field-kit/core';
+import { z } from 'zod';
+
+const profile = z.object({
+  name: z.string().meta({ title: 'Tên', examples: ['Nguyễn Văn A'] }),
+  bio: z
+    .string()
+    .optional()
+    .meta({
+      ui: { widget: 'textarea', help: 'Hiện trên trang công khai', order: 2 },
+    }),
+  size: z.enum(['s', 'm', 'l']).meta({
+    ui: { widget: 'radio', enumNames: ['Nhỏ', 'Vừa', 'Lớn'] },
+  }),
+  volume: z
+    .int()
+    .min(0)
+    .max(10)
+    .meta({ ui: { widget: 'slider' } }),
+  token: z.string().meta({ ui: { hidden: true } }),
+});
+
+const { fields } = fieldsFromStandardSchema(profile);
+```
+
+Tương đương trong JSON Schema:
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "name": { "type": "string", "title": "Tên", "examples": ["Nguyễn Văn A"] },
+    "bio": {
+      "type": "string",
+      "x-ui": {
+        "widget": "textarea",
+        "help": "Hiện trên trang công khai",
+        "order": 2
+      }
+    },
+    "size": {
+      "enum": ["s", "m", "l"],
+      "x-enumNames": ["Nhỏ", "Vừa", "Lớn"],
+      "x-ui": { "widget": "radio" }
+    },
+    "volume": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10,
+      "x-ui": { "widget": "slider" }
+    },
+    "token": { "type": "string", "x-ui": { "hidden": true } }
+  }
+}
+```
+
+| Gợi ý (`x-ui` / `ui`)        | Từ khoá chuẩn mà nó thắng        | Field                                                                 |
+| ---------------------------- | -------------------------------- | --------------------------------------------------------------------- |
+| `label`                      | `title`                          | `label`                                                               |
+| `help` (hoặc `description`)  | `description`                    | `description`                                                         |
+| `placeholder`                | phần tử đầu của `examples`       | `placeholder` (ví dụ là chuỗi hoặc số; không áp cho section và group) |
+| `widget`                     | `format`, `writeOnly`            | `type` (xem bên dưới)                                                 |
+| `readonly` (hoặc `readOnly`) | `readOnly`                       | `readOnlyCondition`; `readonly: false` mở khoá property có `readOnly` |
+| `enumNames`                  | `x-enumNames`, rồi chính giá trị | nhãn của option, khớp với `enum` theo vị trí                          |
+| `order`                      |                                  | vị trí giữa các field cùng cấp (xem bên dưới)                         |
+| `hidden: true`               |                                  | `appearCondition: () => false`                                        |
+| `className`                  |                                  | `className`                                                           |
+
+- `widget` chọn một renderer có sẵn hiển thị cùng loại giá trị: `text`, `textarea`, `password`, `email`, `date`, `time`, `datetime-local` cho chuỗi; `number` hoặc `range` (tên khác `slider`, chỉ khi schema có cả `minimum` lẫn `maximum`) cho số; `checkbox` hoặc `switch` cho boolean; `select` hoặc `radio` cho `enum` (chỉ `select` với mảng enum). Widget có sẵn dành cho loại giá trị khác bị bỏ qua. Tên khác (`color`, `rich-text`) được giữ nguyên làm `type` của field, nên app cần đăng ký renderer cho nó. Section và group không nhận widget.
+- `order` là một số. Mỗi cấp (cấp trên cùng, từng section, từng item của group) được sắp theo nó, nhỏ trước; field không có `order` tính là 0, và các field cùng `order` giữ thứ tự trong schema. Vậy `order: -1` đưa một field lên đầu, `order: 1` đưa xuống cuối.
+- `writeOnly: true` trên chuỗi không có `format` tạo field `password`.
+- Gợi ý không bao giờ đổi validation: hook `validate`, `required`, `min`, `max`, `step` giống hệt khi có hay không có gợi ý. Widget `text` trên property `email` vẫn kiểm tra địa chỉ. Riêng field `hidden` là field ẩn như mọi field ẩn khác: form không validate nó, nên hãy validate thêm bằng thư viện schema nếu giá trị đó quan trọng.
+- Key gợi ý mà kit không biết, hoặc giá trị sai kiểu (`order: 'first'`), bị bỏ qua, không có cảnh báo. `overrides` thắng mọi gợi ý.
+
+Chưa hỗ trợ, vì field không có option tương ứng: gom field thành một khối hiển thị mà không lồng dữ liệu (object lồng nhau thì đã thành section), và độ rộng cột riêng cho từng field (layout đặt số cột cho cả form).
+
 ## JSON Schema từ field
 
 `fieldsToJsonSchema` đi theo chiều ngược lại: nó mô tả dữ liệu mà một danh sách field thu thập, để làm hợp đồng API, validator phía server hoặc tài liệu.
