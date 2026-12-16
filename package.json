@@ -28,7 +28,7 @@
   },
   "//": "root vitest is the hoisted peer target for @vitest/coverage-v8 - do not remove, it looks unused but breaks --coverage repo-wide",
   "devDependencies": {
-    "@angular-devkit/build-angular": "^22.3.0",
+    "@angular-devkit/build-angular": "^22.3.1",
     "@angular/compiler": "^22.3.2",
     "@angular/compiler-cli": "^22.3.2",
     "@changesets/cli": "^3.2.0",
