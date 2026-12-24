@@ -66,7 +66,7 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.0.5",
-    "arktype": "^3.0.6",
+    "arktype": "^3.0.11",
     "rimraf": "^6.1.5",
     "tsup": "^9.0.0",
     "vitest": "^5.1.2",
