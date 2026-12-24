@@ -68,7 +68,7 @@
     "@vitest/coverage-istanbul": "^5.0.5",
     "jsdom": "^31.3.0",
     "ng-packagr": "^22.3.0",
-    "rimraf": "^6.1.5",
+    "rimraf": "^6.1.6",
     "rxjs": "^7.8.0",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2",
