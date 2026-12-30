@@ -25,7 +25,7 @@
   },
   "devDependencies": {
     "@dynamic-field-kit/core": "^1.18.0",
-    "@sveltejs/package": "^3.0.3",
+    "@sveltejs/package": "^4.0.1",
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@vitest/coverage-v8": "^5.0.5",
     "jsdom": "^31.3.0",
