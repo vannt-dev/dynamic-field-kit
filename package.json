@@ -28,6 +28,7 @@
   },
   "//": "root vitest is the hoisted peer target for @vitest/coverage-v8 - do not remove, it looks unused but breaks --coverage repo-wide",
   "//chokidar": "nothing here imports chokidar. @angular-devkit/core has it as an optional peer (^6): npm 10, which CI uses, wants it in the lockfile, while the newer npm Dependabot runs drops it, so every Dependabot npm PR failed npm ci. Declared here, both agree. Keep its major on the one @angular-devkit/core asks for.",
+  "//jsdom": "nothing in the root imports jsdom, but the hoisted vitest loads it from here for every package's jsdom tests. It is only an optional peer of vitest, so Dependabot's lockfiles dropped it from the root and every test job failed. Keep it on the version the packages declare.",
   "devDependencies": {
     "@angular-devkit/build-angular": "^22.3.2",
     "@angular/compiler": "^22.3.4",
@@ -44,6 +45,7 @@
     "eslint-plugin-import-x": "^4.20.4",
     "globals": "^17.15.1",
     "husky": "^9.1.7",
+    "jsdom": "^31.3.0",
     "lint-staged": "^17.7.1",
     "prettier": "^3.10.3",
     "tsup": "^9.0.0",
