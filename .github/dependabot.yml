@@ -59,6 +59,11 @@ updates:
         update-types: ['version-update:semver-major']
       - dependency-name: '@vitest/*'
         update-types: ['version-update:semver-major']
+      # @sveltejs/package 4 needs Node ^24.22 || >=26.9, and this repo builds and releases on
+      # Node 22 (.nvmrc). It also writes to dist/src and dist/types, so the entry points of
+      # packages/svelte have to move with it (#225). Move it together with .nvmrc.
+      - dependency-name: '@sveltejs/package'
+        update-types: ['version-update:semver-major']
   # The React Storybook has its own lockfile. One weekly pull request for all of it:
   # Storybook's packages only work at one version together, and the rest is build tooling.
   - package-ecosystem: npm
