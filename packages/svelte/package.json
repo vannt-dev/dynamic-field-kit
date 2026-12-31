@@ -1,6 +1,6 @@
 {
   "name": "@dynamic-field-kit/svelte",
-  "version": "1.18.0",
+  "version": "1.18.1",
   "description": "Svelte 5 renderer for dynamic-field-kit",
   "license": "MIT",
   "type": "module",
