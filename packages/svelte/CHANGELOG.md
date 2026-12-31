@@ -1,5 +1,12 @@
 # @dynamic-field-kit/svelte
 
+## 1.18.1
+
+### Patch Changes
+
+- svelte: apps on Svelte 5.0 to 5.14.2 build again.
+- 0fd6a19: Apps on Svelte 5.0 to 5.14.2 build again. `DynamicInput` was published with a type annotation in its markup that those versions cannot compile, although the peer range allows them.
+
 ## 1.18.0
 
 ### Minor Changes

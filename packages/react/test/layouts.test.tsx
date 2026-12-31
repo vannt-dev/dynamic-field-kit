@@ -195,8 +195,26 @@ describe('Layout: Column', () => {
   });
 });
 
-describe('Layout: Responsive', () => {
+// Browsers have matchMedia; without it the layout goes by innerWidth. The one
+// in jsdom 31.3 does not follow a changed innerWidth, so it is replaced.
+describe.each([
+  ['with matchMedia', true],
+  ['without matchMedia', false],
+])('Layout: Responsive, %s', (_name, hasMatchMedia) => {
   const originalWidth = window.innerWidth;
+  // Each listener with the widest viewport its query matches.
+  const listeners = new Map<(event: { matches: boolean }) => void, number>();
+
+  function matchMedia(query: string) {
+    const max = Number(/max-width:\s*(\d+)px/.exec(query)?.[1]);
+    return {
+      matches: window.innerWidth <= max,
+      addEventListener: (_type: string, listener: any) =>
+        listeners.set(listener, max),
+      removeEventListener: (_type: string, listener: any) =>
+        listeners.delete(listener),
+    };
+  }
 
   function setWidth(width: number) {
     Object.defineProperty(window, 'innerWidth', {
@@ -206,11 +224,13 @@ describe('Layout: Responsive', () => {
     });
     act(() => {
       window.dispatchEvent(new Event('resize'));
+      listeners.forEach((max, listener) => listener({ matches: width <= max }));
     });
   }
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubGlobal('matchMedia', hasMatchMedia ? matchMedia : undefined);
     fieldRegistry.register(
       'text',
       vi.fn(({ value, onValueChange }: any) => (
@@ -227,6 +247,7 @@ describe('Layout: Responsive', () => {
 
   afterEach(() => {
     setWidth(originalWidth);
+    vi.unstubAllGlobals();
   });
 
   it('should use desktop layout above the breakpoint', () => {

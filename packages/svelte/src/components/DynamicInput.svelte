@@ -92,7 +92,11 @@
   const firstError = $derived(Array.isArray(error) ? error[0] : error);
 </script>
 
-{#snippet control(Renderer: Component<Record<string, unknown>>)}
+<!--
+  No parameter here: it would need a type annotation, svelte-package publishes
+  the markup as written, and Svelte before 5.14.3 cannot compile one.
+-->
+{#snippet control()}
   <Renderer
     {...extraProps}
     value={value}
@@ -135,7 +139,7 @@
   `<label for>`. The message's id is what `ariaDescribedBy` points at.
 -->
 {#if Renderer && registered}
-  {@render control(Renderer)}
+  {@render control()}
 {:else if Renderer}
   <div class="dfk-field">
     {#if label && id}
@@ -147,7 +151,7 @@
         >
       {/if}
     {/if}
-    {@render control(Renderer)}
+    {@render control()}
     {#if firstError && id}
       <div id={makeErrorId(id)} class="dfk-field-error" role="alert">
         {firstError}
